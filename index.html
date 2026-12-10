@@ -674,7 +674,7 @@ function gameResult(s) {
     ? winner.name + ' vince: tutti gli altri giocatori si sono arresi.'
     : winner.name + ' vince la partita.';
 }
-function releasePlayerAssets(s,id){for(const a of s.assets.filter(a=>a.owner===id))Object.assign(a,{owner:null,houses:0,hotels:0,bank:false,business:0,accrued:0});for(const e of s.energy.filter(e=>e.owner===id)){e.owner=null;e.price=RULES.energyPrice;}for(const a of s.airports.filter(a=>a.owner===id))a.owner=null; if(ownsBasel(s,id)){s.exempt=[];s.rate=RULES.bankRate;} s.offers=s.offers.filter(o=>o.lender!==id&&o.borrower!==id); s.loans=s.loans.filter(l=>l.lender!==id&&l.borrower!==id); s.tradeOffers=(s.tradeOffers||[]).filter(o=>o.from!==id&&o.to!==id); if(s.auction){s.auction.bids=(s.auction.bids||[]).filter(b=>b.player!==id); const top=[...(s.auction.bids||[])].sort((a,b)=>b.amount-a.amount)[0]; s.auction.best=top?.amount||0; s.auction.bestBidder=top?.player||null;}}
+function releasePlayerAssets(s,id){const hadBasel=ownsBasel(s,id);for(const a of s.assets.filter(a=>a.owner===id))Object.assign(a,{owner:null,houses:0,hotels:0,bank:false,business:0,accrued:0});for(const e of s.energy.filter(e=>e.owner===id)){e.owner=null;e.price=RULES.energyPrice;}for(const a of s.airports.filter(a=>a.owner===id))a.owner=null; if(hadBasel){s.exempt=[];s.rate=RULES.bankRate;} s.offers=s.offers.filter(o=>o.lender!==id&&o.borrower!==id); s.loans=s.loans.filter(l=>l.lender!==id&&l.borrower!==id); s.tradeOffers=(s.tradeOffers||[]).filter(o=>o.from!==id&&o.to!==id); if(s.auction){s.auction.bids=(s.auction.bids||[]).filter(b=>b.player!==id); const top=[...(s.auction.bids||[])].sort((a,b)=>b.amount-a.amount)[0]; s.auction.best=top?.amount||0; s.auction.bestBidder=top?.player||null;}}
 function liquidate(s,p){const value=liquidationValue(s,p.id);if(!value)err('Non hai beni da vendere.');const basel=ownsBasel(s,p.id);for(const a of s.assets.filter(a=>a.owner===p.id)){Object.assign(a,{owner:null,houses:0,hotels:0,bank:false,business:0,accrued:0});}for(const e of s.energy.filter(e=>e.owner===p.id)){e.owner=null;e.price=RULES.energyPrice;}for(const a of s.airports.filter(a=>a.owner===p.id))a.owner=null;s.offers=s.offers.filter(o=>o.lender!==p.id);if(basel){s.exempt=[];s.rate=RULES.bankRate;}p.cash+=value;log(s,`${p.name} vende tutti i beni e recupera € ${value}.`);}
 
 function netWorth(s,p){return p.cash+s.airports.filter(a=>a.owner===p.id).length*RULES.airportCost+s.energy.filter(e=>e.owner===p.id).reduce((n,e)=>n+cost(CITIES[e.id],'energy'),0)+s.assets.filter(a=>a.owner===p.id).reduce((sum,a)=>{return sum+citySaleValue(a)},0)+s.loans.filter(l=>l.lender===p.id).reduce((n,l)=>n+l.balance,0)-s.loans.filter(l=>l.borrower===p.id).reduce((n,l)=>n+l.balance,0)-p.taxes.reduce((n,t)=>n+t,0)};
@@ -693,9 +693,50 @@ function collect(s,p,t){if(t.type==='city'){const a=asset(s,t.id);if(a.owner===p
 function advance(s,p,motion,rng){while(s.remaining>0){p.pos=(p.pos+1)%BOARD.length;motion.push({pos:p.pos,kind:"step"});s.remaining--;const t=BOARD[p.pos];if(p.pos===0)lap(s,p);collect(s,p,t);}land(s,p,motion,rng)}
 function prepare(s){if(s.gameOver)return;s.dice=null;s.card=null;s.flightUsed=false;s.lapPay=0;s.remaining=0;s.pending=null;s.phase=active(s).jail?'jail':'roll'}
 function nextAliveIndex(s,start){for(let step=1;step<=s.players.length;step++){const idx=(start+step)%s.players.length;if(!s.players[idx].surrendered)return idx}return start}
-function next(s){if(s.gameOver)return;const alive=playingPlayers(s);if(alive.length<=1){finishGame(s,alive[0]?.id||null,'surrender');return}const prev=s.turn;const nextIdx=nextAliveIndex(s,prev);const wrapped=nextIdx<=prev;s.turn=nextIdx;if(wrapped)s.round++;prepare(s)}
+function next(s) {
+  if (s.gameOver) return;
+  const alive = playingPlayers(s);
+  if (alive.length <= 1) {
+    finishGame(s,alive[0]?.id||null,'surrender');
+    return;
+  }
+  const hasOnline = alive.some(p=>p.online);
+  let index = nextAliveIndex(s,s.turn);
+  if (index <= s.turn) s.round++;
+  while (hasOnline && !s.players[index].online) {
+    log(s,s.players[index].name + ': turno saltato perché disconnesso.');
+    const previous = index;
+    index = nextAliveIndex(s,index);
+    if (index <= previous) s.round++;
+  }
+  s.turn = index;
+  prepare(s);
+}
+function advanceInitial(s) {
+  if (s.turn === s.players.length - 1) {
+    s.turn = 0;
+    prepare(s);
+  } else s.turn++;
+}
+function skipDisconnected(s) {
+  if (s.gameOver || !playingPlayers(s).some(p=>p.online)) return;
+  while (s.phase === 'initial' && !active(s).online) {
+    const p = active(s);
+    log(s,p.name + ': carta iniziale pescata automaticamente durante la disconnessione.');
+    draw(s,p,Math.random);
+    advanceInitial(s);
+  }
+  if (active(s).online) return;
+  const p = active(s);
+  if (s.phase === 'tax' && s.pending) {
+    p.taxes.push(s.pending.amount);
+    log(s,p.name + ': tassa in sospeso registrata come non pagata.');
+  }
+  log(s,p.name + ': turno saltato perché disconnesso.');
+  finish(s,p);
+}
 const energyAt=(s,id)=>s.energy.find(e=>e.id===id);
-function energyBill(s,p){return s.assets.filter(a=>a.owner===p.id&&a.business).reduce((n,a)=>n+a.business*energyAt(s,supplierFor(a.id)).price,0)}
+function energyBill(s,p){return s.assets.filter(a=>a.owner===p.id&&a.business).reduce((n,a)=>n+a.business*(energyAt(s,supplierFor(a.id)).owner===p.id?0:energyAt(s,supplierFor(a.id)).price),0)}
 function chargeEnergy(s,p){for(const e of s.energy){const units=s.assets.filter(a=>a.owner===p.id&&supplierFor(a.id)===e.id).reduce((n,a)=>n+a.business,0);const amount=units*e.price;if(!amount)continue;const owner=get(s,e.owner);if(owner?.id===p.id){log(s,`${p.name}: energia propria (${units} attività, ${CITIES[e.id].name}), nessun esborso netto.`);continue}pay(p,owner,amount);log(s,`${p.name} paga € ${amount} di energia a ${owner?owner.name:'fornitore pubblico'} (${CITIES[e.id].name}, ${units} attività).`)}}
 function finish(s,p){chargeEnergy(s,p);if(s.lapPay){p.cash+=s.lapPay;log(s,`${p.name} riceve € ${s.lapPay} di stipendio a fine turno.`)}next(s)}
 function apply(s,id,a,rng=Math.random){const p=get(s,id);if(!p)err('Giocatore sconosciuto.');if(!a||typeof a.type!=='string')err('Azione non valida.');if(s.gameOver&&a.type!=='reset')err('La partita è conclusa.');const t=BOARD[p.pos],from=p.pos,motion=[];
@@ -707,20 +748,40 @@ function apply(s,id,a,rng=Math.random){const p=get(s,id);if(!p)err('Giocatore sc
   else if(a.type==='tradeOffer'){const to=get(s,a.to);const giveRef=a.giveRef||'';const askRef=a.askRef||'';const giveCash=Number(a.giveCash)||0;const askCash=Number(a.askCash)||0; if(!to||to.id===id||to.surrendered)err('Destinatario non valido.'); if(giveCash<0||askCash<0||!Number.isFinite(giveCash)||!Number.isFinite(askCash))err('Valori non validi.'); if(!giveRef&&!askRef&&!giveCash&&!askCash)err('La proposta è vuota.'); if(giveRef&&refOwner(s,giveRef)!==id)err('Non possiedi più il bene offerto.'); if(askRef&&refOwner(s,askRef)!==to.id)err('Il bene richiesto non è disponibile.'); if(giveCash>p.cash)err('Liquidità insufficiente.'); s.tradeOffers.push({id:s.nextId++,from:id,to:to.id,giveRef,askRef,giveCash,askCash}); log(s,`${p.name} invia una trattativa a ${to.name}.`);}
   else if(a.type==='tradeAccept'||a.type==='tradeReject'){const i=(s.tradeOffers||[]).findIndex(o=>o.id===a.offer&&o.to===id); if(i<0)err('Trattativa non disponibile.'); const o=s.tradeOffers[i],fromP=get(s,o.from),toP=get(s,o.to); if(a.type==='tradeAccept'){ if(o.giveRef&&refOwner(s,o.giveRef)!==fromP.id)err('Il bene offerto non è più disponibile.'); if(o.askRef&&refOwner(s,o.askRef)!==toP.id)err('Il bene richiesto non è più disponibile.'); if(fromP.cash<o.giveCash)err('Il proponente non ha più la liquidità promessa.'); if(toP.cash<o.askCash)err('Liquidità insufficiente per completare lo scambio.'); if(o.giveCash)pay(fromP,toP,o.giveCash); if(o.askCash)pay(toP,fromP,o.askCash); if(o.giveRef)transferRef(s,fromP.id,toP.id,o.giveRef); if(o.askRef)transferRef(s,toP.id,fromP.id,o.askRef); log(s,`${toP.name} accetta la trattativa con ${fromP.name}.`);} else log(s,`${toP.name} rifiuta la trattativa di ${fromP.name}.`); s.tradeOffers.splice(i,1);}
   else if(a.type==='auctionBid'){const bid=Number(a.amount)||0; const au=s.auction; if(!au||!au.open)err('Nessuna asta aperta.'); if(p.surrendered)err('Giocatore inattivo.'); if(!integer(bid,1,1000000000)||bid<=au.best||bid>p.cash)err('Offerta d’asta non valida.'); const ex=au.bids.find(b=>b.player===id); if(ex)ex.amount=bid; else au.bids.push({player:id,amount:bid}); au.best=bid; au.bestBidder=id; log(s,`${p.name} offre ${money(bid)} all’asta.`);}
-  else if(a.type==='auctionClose'){const au=s.auction; if(!au||!au.open)err('Nessuna asta aperta.'); if(id!==au.startedBy&&id!==active(s)?.id)err('Solo il banditore o il giocatore di turno può chiudere l’asta.'); if(au.bestBidder){const winner=get(s,au.bestBidder); if(winner.cash<au.best)err('Il miglior offerente non ha più abbastanza liquidità.'); if(refOwner(s,au.ref)!==null)err('Il bene non è più disponibile.'); winner.cash-=au.best; transferRef(s,null,winner.id,au.ref); log(s,`${winner.name} vince l’asta per ${assetTitleFromRef(s,au.ref)} a ${money(au.best)}.`);} else log(s,`Asta deserta per ${assetTitleFromRef(s,au.ref)}.`); s.auction=null;}
+  else if(a.type==='auctionClose'){
+    const auction=s.auction;
+    if(!auction?.open)err('Nessuna asta aperta.');
+    if(id!==auction.startedBy&&id!==active(s)?.id)err('Solo il banditore o il giocatore di turno può chiudere l’asta.');
+    const title=assetTitleFromRef(s,auction.ref);
+    if(refOwner(s,auction.ref)!==null){
+      log(s,`Asta annullata: ${title} non è più disponibile.`);
+    }else{
+      const best=[...auction.bids].sort((a,b)=>b.amount-a.amount).find(bid=>{
+        const bidder=get(s,bid.player);
+        return bidder&&!bidder.surrendered&&bidder.cash>=bid.amount;
+      });
+      if(best){
+        const winner=get(s,best.player);
+        transferRef(s,null,winner.id,auction.ref);
+        winner.cash-=best.amount;
+        log(s,`${winner.name} vince l’asta per ${title} a ${money(best.amount)}.`);
+      }else log(s,`Asta deserta per ${title}: nessuna offerta valida.`);
+    }
+    s.auction=null;
+  }
   else if(a.type==='surrender'){if(p.surrendered)err('Sei già arreso.'); releasePlayerAssets(s,id); p.surrendered=true; p.online=false; log(s,`${p.name} si arrende e lascia la partita.`); if(active(s)?.id===id)next(s); else if(playingPlayers(s).length<=1)finishGame(s,playingPlayers(s)[0]?.id||null,'surrender');}
  }
  else {if(active(s)?.id!==id)err('Non è il tuo turno.');
  switch(a.type){
- case 'draw': if(s.phase==='initial'){draw(s,p,rng); if(s.turn===s.players.length-1){s.turn=0;prepare(s)} else s.turn++;} else err('Non puoi pescare ora.'); break;
+ case 'draw': if(s.phase==='initial'){draw(s,p,rng);advanceInitial(s);} else err('Non puoi pescare ora.'); break;
  case 'roll': if(s.phase!=='roll')err('Non puoi lanciare ora.');if(a.free===true&&!ownsAirports(s,id))err('Servono tutti e tre gli aeroporti.');if(a.free!==true&&!canPaidRoll(p))err('Servono 120 € disponibili per coprire il massimo costo del lancio.');for(const b of s.assets.filter(b=>b.owner===id&&b.business)){b.accrued+=Math.round(cost(CITIES[b.id],'business')*RULES.businessYield*b.business)}s.remaining=roll(s,rng);const fee=a.free===true&&ownsAirports(s,id)?0:s.remaining*RULES.movementCost;p.cash-=fee;s.lastRoll.cost=fee;log(s,`${p.name} lancia ${s.dice.join(' + ')} · costo movimento ${fee} €.`); advance(s,p,motion,rng);break;
  case 'tax':if(s.phase!=='tax'||typeof a.pay!=='boolean')err('Nessuna tassa da decidere.');if(a.pay){if(p.cash<s.pending.amount)err('Liquidità insufficiente.');p.cash-=s.pending.amount;log(s,`${p.name} paga € ${s.pending.amount} di tasse.`)}else{p.taxes.push(s.pending.amount);log(s,`${p.name} registra una tassa non pagata.`)}s.pending=null;s.phase='manage';break;
  case 'skip':if(s.phase!=='roll')err('Puoi rinunciare al lancio solo prima di muoverti.');log(s,`${p.name} resta fermo e rinuncia al lancio.`);finish(s,p);break;
- case 'buyAirport':{if(!['airport','manage'].includes(s.phase)||t.type!=='airport')err('Acquista solo l’aeroporto in cui ti trovi.');const ap=airportAt(s,p.pos);if(!ap||ap.owner)err('Aeroporto non disponibile.');if(p.cash<RULES.airportCost)err('Liquidità insufficiente.');p.cash-=RULES.airportCost;ap.owner=id;log(s,`${p.name} acquista ${t.name} per ${RULES.airportCost} €.`);break;}
+ case 'buyAirport':{if(!['airport','manage'].includes(s.phase)||t.type!=='airport')err('Acquista solo l’aeroporto in cui ti trovi.');const ap=airportAt(s,p.pos);if(!ap||ap.owner)err('Aeroporto non disponibile.');if(s.auction?.open&&s.auction.ref===assetRef('airport',p.pos))err('Questo bene è all’asta. Chiudi prima l’asta.');if(p.cash<RULES.airportCost)err('Liquidità insufficiente.');p.cash-=RULES.airportCost;ap.owner=id;log(s,`${p.name} acquista ${t.name} per ${RULES.airportCost} €.`);break;}
  case 'auctionStart':{if(s.phase!=='manage')err('Puoi bandire un’asta solo in gestione.'); if(s.auction?.open)err('C’è già un’asta aperta.'); let ref=null; if(t.type==='city'&&!asset(s,t.id).owner)ref=assetRef('city',t.id); else if(t.type==='airport'&&!airportAt(s,p.pos)?.owner)ref=assetRef('airport',p.pos); else err('Qui non c’è nulla da mettere all’asta.'); s.auction={id:s.nextId++,startedBy:id,ref,bids:[],best:0,bestBidder:null,open:true}; log(s,`${p.name} apre un’asta per ${assetTitleFromRef(s,ref)}.`); break;}
  case 'fly':if(s.phase!=='airport'||!integer(a.to,0,BOARD.length-1)||BOARD[a.to].type!=='airport'||a.to===p.pos)err('Destinazione non valida.');p.pos=a.to;motion.push({pos:p.pos,kind:"flight"});s.flightUsed=true;s.phase='manage';log(s,`${p.name} vola verso ${BOARD[a.to].name}.`);break;
  case 'stay':if(s.phase!=='airport')err('Non sei in aeroporto.');s.phase='manage';break;
- case 'buyCity':{if(s.phase!=='manage'||t.type!=='city')err('Acquista solo nella città in cui ti trovi.');const b=asset(s,t.id);if(b.owner)err('Città già acquistata.');if(p.cash<t.house)err('Liquidità insufficiente.');p.cash-=t.house;b.owner=id;log(s,`${p.name} acquista ${t.name} per € ${t.house}.`);if(ownsNation(s,id,t.id))log(s,`${p.name} completa il gruppo ${nationFor(t.id)}.`);break;}
+ case 'buyCity':{if(s.phase!=='manage'||t.type!=='city')err('Acquista solo nella città in cui ti trovi.');const b=asset(s,t.id);if(b.owner)err('Città già acquistata.');if(s.auction?.open&&s.auction.ref===assetRef('city',t.id))err('Questo bene è all’asta. Chiudi prima l’asta.');if(p.cash<t.house)err('Liquidità insufficiente.');p.cash-=t.house;b.owner=id;log(s,`${p.name} acquista ${t.name} per € ${t.house}.`);if(ownsNation(s,id,t.id))log(s,`${p.name} completa il gruppo ${nationFor(t.id)}.`);break;}
  case 'recover':if(!['roll','manage','airport','tax','jail','jailedEnd'].includes(s.phase))err('Recupero non disponibile.');liquidate(s,p);break;
  case 'emergencyWork':if(s.phase!=='roll'||canPaidRoll(p)||liquidationValue(s,id)>0)err('Lavoro di emergenza disponibile solo senza beni e con meno di 120 €.');p.cash+=emergencyPay(p);log(s,`${p.name} lavora per un turno e riceve € ${emergencyPay(p)}.`);finish(s,p);break;
  case 'build':{if(s.phase!=='manage'||t.type!=='city')err('Costruisci solo nella città in cui ti trovi.');const b=asset(s,t.id);if(!ownsNation(s,id,t.id))err('Possiedi prima tutte le città del gruppo nazionale.');if(!['house','hotel','bank','business'].includes(a.kind)||a.kind==='bank'&&b.bank)err('Costruzione non valida.');const price=cost(t,a.kind);if(p.cash<price)err('Liquidità insufficiente.');p.cash-=price;b.owner=id;if(a.kind==='house')b.houses++;if(a.kind==='hotel')b.hotels++;if(a.kind==='bank')b.bank=true;if(a.kind==='business')b.business++;log(s,`${p.name} costruisce ${a.kind==='house'?'una casa':a.kind==='hotel'?'un hotel':a.kind==='bank'?'una banca':'un’attività'} a ${t.name}.`);break}
@@ -734,6 +795,7 @@ function apply(s,id,a,rng=Math.random){const p=get(s,id);if(!p)err('Giocatore sc
  case 'end':if(!['manage','jailedEnd'].includes(s.phase))err('Completa prima l’azione obbligatoria.');finish(s,p);break;
  default:err('Azione sconosciuta.');}
  }
+ skipDisconnected(s);
  s.revision++;if(motion.length)s.lastMotion={seq:s.revision,player:id,from,steps:motion};return s;
 }
 
@@ -746,7 +808,10 @@ class Network{
  wire(c,host){c.on('open',()=>{if(host)this.peers.set(c.peer,c);this.onConnection?.(c)});c.on('data',m=>this.onMessage?.(m,c));c.on('close',()=>{this.peers.delete(c.peer);this.onClose?.(c)});c.on('error',e=>this.onError?.(e.message||'Errore connessione'));}
  send(m,c=this.hostConn){if(c?.open)c.send(m)}
  broadcast(m){for(const c of this.peers.values())this.send(m,c)}
- close(){this.peer?.destroy()}
+ close(){
+  this.onStatus=this.onReady=this.onMessage=this.onConnection=this.onClose=this.onError=null;
+  this.peer?.destroy();
+ }
 }
 
 const $=id=>document.getElementById(id);let state=null,mode=null,room='',me='',net=null,selected=0,busy=false,toastTimer,requestTimer;const identities=new Map();
@@ -771,10 +836,10 @@ async function connect(which){if(typeof Peer==='undefined'){try{await loadPeer()
  net=new Network({onStatus:status,onReady:()=>{state=newGame();addPlayer(state,me,nick);status('Stanza online');render()},onConnection:c=>{if(which==='guest'){net.send({t:'hello',id:me,name:nick});status('Connesso all’host')}},onMessage:(m,c)=>{
  if(!m||typeof m!=='object')return;
  if(which==='guest'){if(m.t==='chat'){appendChat(m.message);return}if(m.t==='chat-history'&&Array.isArray(m.messages)){clearChat();for(const entry of m.messages.slice(-maxChatMessages))appendChat(entry,false);return}if(m.t==='state'&&m.state?.version===6){state=m.state;clearTimeout(requestTimer);busy=false;render()}else if(m.t==='error'){clearTimeout(requestTimer);busy=false;if(state){render();error(m.message)}else resetAfterError(m.message)}return}
- if(m.t==='hello'){try{if(typeof m.id!=='string'||!m.id||m.id.length>80||m.id==='host')throw Error('Identificativo non valido.');const existing=player(m.id);if(existing){if(existing.online&&[...identities.values()].includes(m.id))throw Error('Questo giocatore è già connesso.');existing.online=true;}else addPlayer(state,m.id,m.name);identities.set(c.peer,m.id);net.send({t:'chat-history',messages:chatMessages},c);broadcast()}catch(e){net.send({t:'error',message:e.message},c)}return}
+ if(m.t==='hello'){try{if(typeof m.id!=='string'||!m.id||m.id.length>80||m.id==='host')throw Error('Identificativo non valido.');const existing=player(m.id);if(existing){if(existing.online&&[...identities.values()].includes(m.id))throw Error('Questo giocatore è già connesso.');existing.online=true;skipDisconnected(state);}else addPlayer(state,m.id,m.name);identities.set(c.peer,m.id);net.send({t:'chat-history',messages:chatMessages},c);broadcast()}catch(e){net.send({t:'error',message:e.message},c)}return}
  if(m.t==='chat'){publishChat(player(identities.get(c.peer)),m.text);return}
  if(m.t==='action'){const id=identities.get(c.peer);if(!id)return;try{if(motionPlaying)throw Error('Animazione in corso. Attendi che si concluda.');apply(state,id,m.action);broadcast()}catch(e){net.send({t:'error',message:e.message},c)}}
- },onClose:c=>{if(which==='guest'){status('Host disconnesso');busy=true;toast('Host disconnesso. La partita non può proseguire.');render()}else{const id=identities.get(c.peer);identities.delete(c.peer);const p=player(id);if(p){if(state.phase==='lobby')state.players=state.players.filter(x=>x.id!==id);else p.online=false;broadcast()}}},onError:e=>{status('Errore di rete');if(!state)resetAfterError(e);else error(e)}});if(which==='host')net.host(room);else net.join(room);
+ },onClose:c=>{if(which==='guest'){status('Host disconnesso');busy=true;toast('Host disconnesso. La partita non può proseguire.');render()}else{const id=identities.get(c.peer);identities.delete(c.peer);const p=player(id);if(p){if(state.phase==='lobby')state.players=state.players.filter(x=>x.id!==id);else {p.online=false;skipDisconnected(state);}broadcast()}}},onError:e=>{status('Errore di rete');if(!state)resetAfterError(e);else error(e)}});if(which==='host')net.host(room);else net.join(room);
 }
 function resetAfterError(msg){reset();$('setupError').textContent=msg}
 $('host').onclick=()=>connect('host');$('join').onclick=()=>connect('guest');$('local').onclick=()=>{mode='local';state=newGame();for(let i=0;i<Number($('localCount').value);i++)addPlayer(state,'local'+i,i===0?name():'Giocatore '+(i+1));apply(state,state.players[0].id,{type:'start'});status('Locale');render()};$('start').onclick=()=>act({type:'start'});$('copy').onclick=$('gameCopy').onclick=copy;$('leave').onclick=reset;$('exit').onclick=()=>{if(confirm('Uscire dalla partita?'))reset()};$('rules').onclick=()=>$('ruleDialog').showModal();$('closeRules').onclick=()=>$('ruleDialog').close();
@@ -995,7 +1060,7 @@ const DICE_DURATION=2540, STEP_DURATION=260;
 let seenRoll=null,seenMotion=null,motionPlaying=false,presentationEpoch=0;
 const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-function cancelPresentation(){hideCard();seenCard=null;presentationEpoch++;motionPlaying=false;seenRoll=null;seenMotion=null;previousTurnPhase='';$('board').querySelectorAll('.moving-piece').forEach(x=>x.remove());$('board').classList.remove('is-moving');$('actions').inert=false;$('portfolio').inert=false;}
+function cancelPresentation(){hideCard();seenCard=null;presentationEpoch++;motionPlaying=false;seenRoll=null;seenMotion=null;$('board').querySelectorAll('.moving-piece').forEach(x=>x.remove());$('board').classList.remove('is-moving');$('actions').inert=false;$('portfolio').inert=false;}
 function anchor(pos){const b=$('board'),tile=b.querySelector(`.tile[data-pos="${pos}"]`);if(!tile)return null;const t=tile.getBoundingClientRect(),r=b.getBoundingClientRect(),size=parseFloat(getComputedStyle(b).getPropertyValue('--piece-size'))||32;let x=t.left+t.width/2-r.left,y=t.top+t.height/2-r.top;const pad=size*.48;
  if(tile.classList.contains('corner')){x=(pos===0||pos===CORNERS[3]?t.left-pad:t.right+pad)-r.left;y=(pos===CORNERS[2]||pos===CORNERS[3]?t.bottom+pad:t.top-pad)-r.top;}else{if(tile.classList.contains('top'))y=t.bottom-r.top+pad;else if(tile.classList.contains('bottom'))y=t.top-r.top-pad;else if(tile.classList.contains('left'))x=t.right-r.left+pad;else x=t.left-r.left-pad;}
  return {x,y};}
@@ -1090,6 +1155,20 @@ function mountChat(container) {
   $('chatMode').textContent = mode === 'local' ? 'Su questo dispositivo' : 'Visibile ai giocatori della stanza';
 }
 
+function renderEnergyMarket() {
+  const suppliers = state.energy.map(supplier => {
+    const owner = player(supplier.owner);
+    return add(el('div','asset-row energy-detail'),
+      el('strong','',CITIES[supplier.id].name),
+      el('div','',`${owner?.name || 'Fornitore pubblico'} · ${money(supplier.price)} / attività / turno`));
+  });
+  const currentPlayer = mine();
+  if (currentPlayer) {
+    suppliers.push(el('p','muted','Costo energia per questo giocatore a fine turno: '+money(energyBill(state,currentPlayer))));
+  }
+  $('energyMarket').replaceChildren(...suppliers);
+}
+
 function renderNow() {
   if (state.phase === 'lobby') {
     screen('lobby');
@@ -1115,6 +1194,7 @@ function renderNow() {
   people($('players'));
   actions();
   portfolio();
+  renderEnergyMarket();
   updateDeck();
   $('log').replaceChildren(...state.log.map(message => el('div', '', message)));
 }
