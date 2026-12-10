@@ -521,16 +521,93 @@ button:focus-visible, select:focus-visible, input:focus-visible, .board-scroll:f
 
 @media (hover: none) { button { -webkit-tap-highlight-color: transparent; } }
 
+/* Match workspace */
+body.in-game #game .layout {
+  flex: 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(290px, 24vw, 390px);
+  grid-template-areas: "board side";
+  overflow: hidden;
+}
+body.in-game #game .board-column {
+  grid-area: board;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+body.in-game #game .board-scroll {
+  display: block;
+  overflow: hidden;
+}
+body.in-game #game .board { margin: 0; width: 100%; height: 100%; }
+#game .side {
+  grid-area: side;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  gap: 8px;
+}
+.mobile-game-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.match-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.match-nav button { padding: 8px 3px; white-space: normal; font-size: 13px; }
+.match-nav button[aria-pressed="true"] { color: #281e0c; background: #e8c37d; border-color: #e8c37d; }
+.match-view { min-height: 0; min-width: 0; overflow: auto; }
+.match-view > .panel + .panel { margin-top: 8px; }
+.match-view[hidden], .chat-empty[hidden] { display: none !important; }
+#chatView .chat-panel, #lobbyChat .chat-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  min-height: 0;
+  height: 100%;
+  padding: 13px;
+  border-radius: 12px;
+}
+#lobbyChat .chat-panel { height: 310px; margin-top: 14px; text-align: left; }
+.chat-head h3 { margin: 0 0 3px; }
+.chat-head small, .chat-empty { color: #cbd9ce; }
+.chat-feed { overflow: auto; min-height: 0; padding: 2px 4px 2px 0; }
+.chat-feed ul { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.chat-feed li { border-radius: 9px; background: #12241d; padding: 8px 10px; overflow-wrap: anywhere; }
+.chat-feed li strong { color: #ebcb8d; font-size: 12px; }
+.chat-feed li p { margin: 3px 0 0; font-size: 14px; white-space: pre-wrap; }
+.chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.chat-form input { width: 100%; min-width: 0; font-size: 16px; }
+.chat-form button { min-height: 42px; }
+@media (max-width: 1050px) {
+  body.in-game #game .layout { grid-template: auto auto / minmax(0, 1fr); grid-template-areas: "board" "side"; overflow: visible; }
+  body.in-game #game .board-column { height: clamp(440px, 77vw, 680px); }
+  #game .side { display: grid; overflow: visible; }
+  #chatView { height: clamp(300px, 48svh, 460px); }
+  .match-view:not(#chatView) { max-height: 65svh; }
+}
+@media (max-width: 700px) {
+  body.in-game #game .board-column { height: clamp(300px, 55svh, 550px); }
+  body.in-game #game .board-scroll { overflow: auto; }
+  body.in-game #game .board { width: 740px; height: 690px; }
+}
 </style></head><body>
 <header><div class="brand"><span class="brand-icon">T</span><div>TRIGGIANO<small>IL GIOCO DEL CAPITALE</small></div></div><div class="head-right"><span id="status">● Offline</span><button id="rules">Regole</button></div></header>
 <main><section id="welcome" class="welcome"><div class="hero"><img class="hero-art" id="heroArt" alt="" fetchpriority="high"><div class="eyebrow">STRATEGIA ECONOMICA · MULTIPLAYER</div><h1>Il mondo<br> è il tuo <em>mercato.</em></h1><p>27 città, 39 caselle, cinque società energetiche, tre aeroporti e un'economia da costruire. Il caso decide da dove parti. Le tue decisioni fanno il resto.</p><div class="hero-stats"><div><b>27</b><small>CITTÀ</small></div><div><b>2–6</b><small>GIOCATORI</small></div><div><b>€</b><small>CAPITALE</small></div></div></div><div class="panel setup"><div class="eyebrow">NUOVA PARTITA</div><h2>Entra nel gioco</h2><label>Nome giocatore<input id="name" maxlength="24" placeholder="Il tuo nome" autocomplete="nickname"></label><button id="host" class="primary">Crea stanza online</button><div class="join"><input id="code" maxlength="12" placeholder="Codice stanza" aria-label="Codice stanza"><button id="join">Entra</button></div><div class="or">oppure</div><label>Giocatori sullo stesso dispositivo<select id="localCount"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label><button id="local">Gioca in locale</button><p class="muted">Nessun account. Invita gli amici con un link.</p><p id="setupError" class="error" role="alert"></p></div></section>
-<section id="lobby" class="panel lobby" hidden><div class="eyebrow">SALA PRIVATA</div><h1>Prepara la partita</h1><div id="roomLabel" class="roomcode"></div><button id="copy" class="primary">Copia link d'invito</button><p id="lobbyHint" class="muted"></p><div id="lobbyPlayers"></div><button id="start" class="primary" hidden>Inizia partita</button><button id="leave">Torna alla home</button></section>
+<section id="lobby" class="panel lobby" hidden><div class="eyebrow">SALA PRIVATA</div><h1>Prepara la partita</h1><div id="roomLabel" class="roomcode"></div><button id="copy" class="primary">Copia link d'invito</button><p id="lobbyHint" class="muted"></p><div id="lobbyPlayers"></div><button id="start" class="primary" hidden>Inizia partita</button><button id="leave">Torna alla home</button><div id="lobbyChat"></div></section>
 <section id="game" hidden><div class="game-head"><div><div id="roundLabel" class="eyebrow"></div><h2 id="turnLabel"></h2></div><div class="head-right"><button id="focusPiece">Vai alla pedina</button><button id="focusCenter">Dadi / turno</button><button id="gameCopy" hidden>Copia invito</button><button id="exit">Esci</button></div></div><nav class="mobile-game-tools" aria-label="Navigazione del tabellone">
 <button id="mobileCenter" type="button">Dadi e turno</button>
 <button id="mobileActions" type="button">Azioni</button>
+<button id="mobileChat" type="button">Chat</button>
 <label>Esplora una casella<select id="mobileTile"><option value="">Scegli una casella</option></select></label>
 <small>Scorri il tabellone in ogni direzione per esplorarlo.</small>
-</nav><div class="layout"><div class="board-column"><div class="board-scroll" tabindex="0" role="region" aria-label="Tabellone scorrevole"><div id="board" class="board"><div class="board-center"><div class="center-kicker">EST. 2026 &nbsp; ◆ &nbsp; ECONOMIA MONDIALE</div><div class="crest" aria-hidden="true"><svg viewBox="0 0 120 90" fill="none"><ellipse cx="60" cy="45" rx="33" ry="33"/><ellipse cx="60" cy="45" rx="16" ry="33"/><path d="M27 45h66M32 29h56M32 61h56M60 12v66M8 70q12 11 31 12M112 70Q100 81 81 82M8 70q-5-13 3-24M112 70q5-13-3-24"/><path d="M15 73l-9-6m14 10-7-10m13 13-6-10m85 3 9-6m-14 10 7-10m-13 13 6-10"/></svg></div><div class="center-logo">TRIGGIANO</div><div class="center-sub">LAVORO · IMPRESA · IMMOBILI · FINANZA · ENERGIA</div><div id="centerTurn" class="center-turn"></div><div id="dice" class="dice" role="img" aria-label="Dadi pronti"></div><button id="quickRoll" class="primary quick-roll" hidden>Lancia i dadi</button><div id="moveOptions" class="move-options" hidden></div><div id="notice" class="notice" aria-live="polite"></div><div id="marketSummary" class="market-summary"></div><div class="legend"><span class="legend-building" style="color:#c6eb9c"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M.6 7.3 8 .7l7.4 6.6-1.6 1.8-1.2-1.1v7H3.4V8L2.2 9.1Zm5.9 2.4v5.3h3V9.7Z"/></svg>Case</span><span class="legend-building" style="color:#e0bbff"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M3 1h10v13h2v1H1v-1h2Zm2 2v2h2V3Zm4 0v2h2V3ZM5 7v2h2V7Zm4 0v2h2V7ZM7 11v3h2v-3Z"/></svg>Hotel</span><span class="legend-building" style="color:#f5d17e"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M.5 5.2 8 .8l7.5 4.4v1.9H.5ZM2.5 7.8h2.1v5H2.5Zm4.4 0h2.2v5H6.9Zm4.5 0h2.1v5h-2.1ZM1 14h14v1.3H1Z"/></svg>Banche</span><span class="legend-building" style="color:#9ce3d6"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M2.4 1.4h11.2l2 4.2v1.9c-.7 1.2-2.4 1.4-3.5.3-1.1 1.2-2.9 1.2-4.1 0-1.2 1.2-3 1.2-4.1 0C2.8 8.6 1.1 8.4.4 7.2V5.6ZM2 9.2h12v5.8H2Zm2 1.1v2.7h3v-2.6Zm5 0V15h3v-4.7Z"/></svg>Attività</span></div></div><div id="tileInfo" class="panel tile-info" aria-live="polite">Seleziona una casella per esplorarla.</div></div></div></div><aside class="side"><div class="panel"><h3>Patrimonio dei giocatori</h3><div id="players"></div></div><div class="panel action-panel"><h3>Il tuo turno</h3><div id="actions"></div><div id="gameError" class="error" role="alert"></div></div><div class="panel"><h3>Mercato dell’energia</h3><div id="energyMarket"></div></div><div class="panel"><h3>Prestiti e portafoglio</h3><div id="portfolio"></div></div><div class="panel"><h3>Registro delle operazioni</h3><div id="log" class="log"></div></div></aside></div></section></main>
+</nav><div class="layout"><div class="board-column"><div class="board-scroll" tabindex="0" role="region" aria-label="Tabellone scorrevole"><div id="board" class="board"><div class="board-center"><div class="center-kicker">EST. 2026 &nbsp; ◆ &nbsp; ECONOMIA MONDIALE</div><div class="crest" aria-hidden="true"><svg viewBox="0 0 120 90" fill="none"><ellipse cx="60" cy="45" rx="33" ry="33"/><ellipse cx="60" cy="45" rx="16" ry="33"/><path d="M27 45h66M32 29h56M32 61h56M60 12v66M8 70q12 11 31 12M112 70Q100 81 81 82M8 70q-5-13 3-24M112 70q5-13-3-24"/><path d="M15 73l-9-6m14 10-7-10m13 13-6-10m85 3 9-6m-14 10 7-10m-13 13 6-10"/></svg></div><div class="center-logo">TRIGGIANO</div><div class="center-sub">LAVORO · IMPRESA · IMMOBILI · FINANZA · ENERGIA</div><div id="centerTurn" class="center-turn"></div><div id="dice" class="dice" role="img" aria-label="Dadi pronti"></div><button id="quickRoll" class="primary quick-roll" hidden>Lancia i dadi</button><div id="moveOptions" class="move-options" hidden></div><div id="notice" class="notice" aria-live="polite"></div><div id="marketSummary" class="market-summary"></div><div class="legend"><span class="legend-building" style="color:#c6eb9c"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M.6 7.3 8 .7l7.4 6.6-1.6 1.8-1.2-1.1v7H3.4V8L2.2 9.1Zm5.9 2.4v5.3h3V9.7Z"/></svg>Case</span><span class="legend-building" style="color:#e0bbff"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M3 1h10v13h2v1H1v-1h2Zm2 2v2h2V3Zm4 0v2h2V3ZM5 7v2h2V7Zm4 0v2h2V7ZM7 11v3h2v-3Z"/></svg>Hotel</span><span class="legend-building" style="color:#f5d17e"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M.5 5.2 8 .8l7.5 4.4v1.9H.5ZM2.5 7.8h2.1v5H2.5Zm4.4 0h2.2v5H6.9Zm4.5 0h2.1v5h-2.1ZM1 14h14v1.3H1Z"/></svg>Banche</span><span class="legend-building" style="color:#9ce3d6"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M2.4 1.4h11.2l2 4.2v1.9c-.7 1.2-2.4 1.4-3.5.3-1.1 1.2-2.9 1.2-4.1 0-1.2 1.2-3 1.2-4.1 0C2.8 8.6 1.1 8.4.4 7.2V5.6ZM2 9.2h12v5.8H2Zm2 1.1v2.7h3v-2.6Zm5 0V15h3v-4.7Z"/></svg>Attività</span></div></div><div id="tileInfo" class="panel tile-info" aria-live="polite">Seleziona una casella per esplorarla.</div></div></div></div><aside class="side"><nav id="matchNav" class="match-nav" aria-label="Pannelli della partita">
+<button type="button" id="chatTab" data-view="chatView" aria-controls="chatView" aria-pressed="true">Chat</button>
+<button type="button" data-view="turnView" aria-controls="turnView" aria-pressed="false">Turno</button>
+<button type="button" data-view="assetsView" aria-controls="assetsView" aria-pressed="false">Patrimonio</button>
+<button type="button" data-view="historyView" aria-controls="historyView" aria-pressed="false">Registro</button>
+</nav><div class="match-view" id="chatView"><section id="chatPanel" class="panel chat-panel" aria-labelledby="chatTitle">
+<div class="chat-head"><h3 id="chatTitle">Chat della partita</h3><small id="chatMode"></small></div>
+<div class="chat-feed" id="chatFeed"><p class="chat-empty" id="chatEmpty">Non ci sono ancora messaggi.</p><ul id="chatList" role="log" aria-label="Messaggi della chat"></ul></div>
+<form id="chatForm" class="chat-form"><input id="chatInput" aria-label="Messaggio" placeholder="Scrivi un messaggio" maxlength="280" autocomplete="off" required><button class="primary" type="submit">Invia</button></form>
+</section></div><div class="match-view" id="turnView" hidden><div class="panel action-panel"><h3>Il tuo turno</h3><div id="actions"></div><div id="gameError" class="error" role="alert"></div></div></div><div class="match-view" id="assetsView" hidden><div class="panel"><h3>Patrimonio dei giocatori</h3><div id="players"></div></div><div class="panel"><h3>Mercato dell’energia</h3><div id="energyMarket"></div></div><div class="panel"><h3>Prestiti e portafoglio</h3><div id="portfolio"></div></div></div><div class="match-view" id="historyView" hidden><div class="panel"><h3>Registro delle operazioni</h3><div id="log" class="log"></div></div></div></aside></div></section></main>
 <dialog id="ruleDialog"><div class="eyebrow">MANUALE · V3.5</div><h2>Regole di TRIGGIANO</h2><p>Due dadi. Il primo lancio di ogni giocatore assegna una carta Probabilità (capitale o lavoro); non muove la pedina. Dal turno successivo muoversi costa 10 € per punto dei dadi (20–120 €); il lancio iniziale è gratuito. Puoi rinunciare al lancio e terminare il turno senza movimento, stipendio o nuovi ricavi da movimento; i costi energetici restano dovuti. Il lancio a pagamento richiede almeno 120 € disponibili per coprire ogni risultato possibile. L’esenzione aeroportuale rimane valida. Non si viene eliminati per saldo negativo. Ci si elimina solo arrendendosi. Recupera soldi vende tutti i beni al costo di acquisto e incassa i ricavi maturati; debiti, crediti e tasse restano. Se non hai beni e hai meno di 120 €, puoi lavorare un turno e ricevere almeno 120 € (o il tuo stipendio, se superiore). Il mazzo Probabilità si usa solo al primo lancio; può anche comportare una spesa iniziale. Lo stipendio viene accreditato a fine turno solo dopo aver oltrepassato Inizio (completamento del giro).</p><p>Acquista una città libera quando ci arrivi, al prezzo indicato (solo terreno). Puoi costruire nella città in cui ti fermi solo se possiedi tutte le città del suo gruppo nazionale. Hong Kong fa parte del gruppo Cina; Tel Aviv e Gerusalemme formano un gruppo convenzionale del gioco. Una casa costa quanto il terreno; hotel = 5 case, banca = 5 hotel, attività = 2 case. Puoi costruire una banca direttamente. Gli ospiti pagano solo per le abitazioni (case e hotel); le attività e le banche non generano affitti. L'attività accumula il 10% del costo per tuo turno di movimento; ritiri il totale quando la attraversi o ci arrivi.</p><p>Atterrando su un aeroporto puoi volare gratuitamente in un altro: il salto non attiva le caselle intermedie. Gli aeroporti sono acquistabili quando ci si ferma (50.000 € ciascuno, prezzo provvisorio); i voli restano gratuiti per tutti. Chi possiede tutti e tre può scegliere di lanciare gratis. Le società energetiche hanno una tariffa massima sostenibile di 2.000 €. Le tasse del 35%, 50% e 22% si applicano soltanto quando ci si ferma sulla relativa casella, sulla liquidità positiva dopo il costo del movimento, arrotondata all’euro. Nessuna tassa su un saldo nullo o negativo. Se evadi, l’importo viene fissato al momento dell’arrivo. Solo fermandoti su Fisco con arretrati vai in prigione. Sconti fino a un massimo di 30 turni di prigione per tasse evase oppure paghi tutto per liberarti. Servita la pena, le relative violazioni vengono azzerate.</p><p>Solo i proprietari di banche possono offrire prestiti. Gli interessi maturano a ogni giro del debitore; puoi accettare o rifiutare, e rimborsare anche parzialmente. Basilea può fissare il tasso per i nuovi prestiti e scegliere fino a tre città con affitto gratuito per il proprio titolare.</p><p>Il tabellone ha 39 caselle, nessuna vuota. Se ti fermi su una delle tre caselle Imprevisti, peschi una carta sempre negativa; attraversarla non produce effetti. Solo Chicago, Shanghai, Dubai, Teheran e Mecca ospitano società energetiche, acquistabili separatamente dagli immobili. Ogni attività normale paga il proprio fornitore fisso alla fine del turno del titolare, anche in prigione. Tariffa iniziale 100 € per attività; il proprietario può cambiarla nel proprio turno. Se la società è pubblica, il pagamento va al sistema; se è tua, non c’è un esborso netto. Il costo provvisorio di acquisto è pari a 5 case della città. Le società energetiche restano acquistabili separatamente dal monopolio nazionale.</p><p>Le cifre sono provvisorie, non prezzi immobiliari reali. Gli affitti obbligatori possono rendere il saldo negativo. Per ora non esiste una condizione di vittoria automatica.</p><button id="closeRules" class="primary">Chiudi</button></dialog><div id="toast" role="status"></div><footer>TRIGGIANO · v3.5 · Tutti gli importi sono virtuali.</footer><aside id="cellPopup" class="city-popup" role="dialog" aria-label="Dettagli casella" hidden></aside>
 <script type="module">// Parametri di bilanciamento provvisori: tutti gli importi sono in euro di gioco.
 const CITIES = [
@@ -683,12 +760,13 @@ function copy(){const u=new URL(location.href);u.search='';u.hash='';u.searchPar
 function name(){return $('name').value.trim().slice(0,24)||'Giocatore'}
 function randomCode(){return Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('')}
 function validCode(code){return /^[A-Z0-9]{5,12}$/.test(code)}
-function reset(){if(recoveryDialog.open)recoveryDialog.close();cancelPresentation();clearTimeout(requestTimer);diceKey=null;diceSession=null;net?.close();net=null;state=null;mode=null;room='';busy=false;identities.clear();screen('welcome');status('Offline');$('setupError').textContent='';const u=new URL(location.href);u.searchParams.delete('room');history.replaceState(null,'',u)}
+function reset(){clearChat();if(recoveryDialog.open)recoveryDialog.close();cancelPresentation();clearTimeout(requestTimer);diceKey=null;diceSession=null;net?.close();net=null;state=null;mode=null;room='';busy=false;identities.clear();screen('welcome');status('Offline');$('setupError').textContent='';const u=new URL(location.href);u.searchParams.delete('room');history.replaceState(null,'',u)}
 async function connect(which){if(typeof Peer==='undefined'){try{await loadPeer()}catch(e){error('Impossibile caricare il modulo multiplayer. Ricarica la pagina e riprova.');return}}if(net)return;const nick=name();mode=which;room=which==='host'?randomCode():$('code').value.trim().toUpperCase();if(!validCode(room)){error('Codice stanza non valido.');return}me=which==='host'?'host':(sessionStorage.getItem('triggiano-v6-'+room)||crypto.randomUUID());if(which==='guest')sessionStorage.setItem('triggiano-v6-'+room,me);status('Connessione…');$('setupError').textContent='';
  net=new Network({onStatus:status,onReady:()=>{state=newGame();addPlayer(state,me,nick);status('Stanza online');render()},onConnection:c=>{if(which==='guest'){net.send({t:'hello',id:me,name:nick});status('Connesso all’host')}},onMessage:(m,c)=>{
  if(!m||typeof m!=='object')return;
- if(which==='guest'){if(m.t==='state'&&m.state?.version===6){state=m.state;clearTimeout(requestTimer);busy=false;render()}else if(m.t==='error'){clearTimeout(requestTimer);busy=false;if(state){render();error(m.message)}else resetAfterError(m.message)}return}
- if(m.t==='hello'){try{if(typeof m.id!=='string'||!m.id||m.id.length>80||m.id==='host')throw Error('Identificativo non valido.');const existing=player(m.id);if(existing){if(existing.online&&[...identities.values()].includes(m.id))throw Error('Questo giocatore è già connesso.');existing.online=true;}else addPlayer(state,m.id,m.name);identities.set(c.peer,m.id);broadcast()}catch(e){net.send({t:'error',message:e.message},c)}return}
+ if(which==='guest'){if(m.t==='chat'){appendChat(m.message);return}if(m.t==='chat-history'&&Array.isArray(m.messages)){clearChat();for(const entry of m.messages.slice(-maxChatMessages))appendChat(entry,false);return}if(m.t==='state'&&m.state?.version===6){state=m.state;clearTimeout(requestTimer);busy=false;render()}else if(m.t==='error'){clearTimeout(requestTimer);busy=false;if(state){render();error(m.message)}else resetAfterError(m.message)}return}
+ if(m.t==='hello'){try{if(typeof m.id!=='string'||!m.id||m.id.length>80||m.id==='host')throw Error('Identificativo non valido.');const existing=player(m.id);if(existing){if(existing.online&&[...identities.values()].includes(m.id))throw Error('Questo giocatore è già connesso.');existing.online=true;}else addPlayer(state,m.id,m.name);identities.set(c.peer,m.id);net.send({t:'chat-history',messages:chatMessages},c);broadcast()}catch(e){net.send({t:'error',message:e.message},c)}return}
+ if(m.t==='chat'){publishChat(player(identities.get(c.peer)),m.text);return}
  if(m.t==='action'){const id=identities.get(c.peer);if(!id)return;try{if(motionPlaying)throw Error('Animazione in corso. Attendi che si concluda.');apply(state,id,m.action);broadcast()}catch(e){net.send({t:'error',message:e.message},c)}}
  },onClose:c=>{if(which==='guest'){status('Host disconnesso');busy=true;toast('Host disconnesso. La partita non può proseguire.');render()}else{const id=identities.get(c.peer);identities.delete(c.peer);const p=player(id);if(p){if(state.phase==='lobby')state.players=state.players.filter(x=>x.id!==id);else p.online=false;broadcast()}}},onError:e=>{status('Errore di rete');if(!state)resetAfterError(e);else error(e)}});if(which==='host')net.host(room);else net.join(room);
 }
@@ -856,7 +934,14 @@ function focusTurn() {
 
 $('focusCenter').onclick = focusTurn;
 $('mobileCenter').onclick = focusTurn;
-$('mobileActions').onclick = () => actionPanel.scrollIntoView({block: 'start'});
+$('mobileChat').onclick = () => {
+  showMatchView('chatView');
+  $('matchNav').scrollIntoView({block: 'start'});
+};
+$('mobileActions').onclick = () => {
+  showMatchView('turnView');
+  actionPanel.scrollIntoView({block: 'start'});
+};
 BOARD.forEach((tile, position) => {
   mobileTile.add(new Option(position + ' · ' + tile.name, String(position)));
 });
@@ -912,9 +997,97 @@ function placeGhost(ghost,p){ghost.style.left=p.x+'px';ghost.style.top=p.y+'px';
 async function showMotion(event,ghost,epoch){let from=event.from;for(const step of event.steps){if(epoch!==presentationEpoch)return;const a=anchor(from),b=anchor(step.pos);if(!a||!b)break;placeGhost(ghost,a);const dx=b.x-a.x,dy=b.y-a.y,jump=step.kind==='step'?16:48,duration=step.kind==='step'?STEP_DURATION:660;
  const tile=$('board').querySelector(`.tile[data-pos="${step.pos}"]`);tile?.classList.add('hop-target');const anim=ghost.animate([{transform:'translate(-50%,-50%) scale(1)'},{transform:`translate(calc(-50% + ${dx*.5}px),calc(-50% + ${dy*.5-jump}px)) scale(1.13)`,offset:.5},{transform:`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(1)`}],{duration,easing:'linear',fill:'forwards'});try{await anim.finished}catch{}anim.cancel();if(epoch!==presentationEpoch)return;placeGhost(ghost,b);tile?.classList.remove('hop-target');from=step.pos;}
 }
+const chatMessages = [];
+const chatPanel = $('chatPanel');
+const chatForm = $('chatForm');
+const chatInput = $('chatInput');
+const chatFeed = $('chatFeed');
+const chatList = $('chatList');
+const maxChatMessages = 60;
+let activeMatchView = 'chatView';
+let unreadChat = 0;
+
+function showMatchView(id) {
+  activeMatchView = id;
+  for (const button of $('matchNav').querySelectorAll('button')) {
+    const active = button.dataset.view === id;
+    button.setAttribute('aria-pressed', String(active));
+    $(button.dataset.view).hidden = !active;
+  }
+  if (id === 'chatView') {
+    unreadChat = 0;
+    $('chatTab').textContent = 'Chat';
+    chatFeed.scrollTop = chatFeed.scrollHeight;
+  }
+}
+
+$('matchNav').addEventListener('click', event => {
+  const button = event.target.closest('button[data-view]');
+  if (button) showMatchView(button.dataset.view);
+});
+
+function appendChat(message, countUnread = true) {
+  if (typeof message?.name !== 'string' || typeof message.text !== 'string') return;
+  const entry = {name: message.name.slice(0, 24), text: message.text.trim().slice(0, 280)};
+  if (!entry.text) return;
+  chatMessages.push(entry);
+  chatList.append(add(el('li'), el('strong', '', entry.name), el('p', '', entry.text)));
+  if (chatMessages.length > maxChatMessages) {
+    chatMessages.shift();
+    chatList.firstElementChild.remove();
+  }
+  $('chatEmpty').hidden = true;
+  chatFeed.scrollTop = chatFeed.scrollHeight;
+  if (countUnread && activeMatchView !== 'chatView' && !$('game').hidden) {
+    unreadChat += 1;
+    $('chatTab').textContent = 'Chat (' + unreadChat + ')';
+  }
+}
+
+function clearChat() {
+  chatMessages.length = 0;
+  chatList.replaceChildren();
+  $('chatEmpty').hidden = false;
+  chatInput.value = '';
+  showMatchView('chatView');
+}
+
+function publishChat(sender, value) {
+  const text = typeof value === 'string' ? value.trim().slice(0, 280) : '';
+  if (!sender || !text) return;
+  const message = {name: sender.name, text};
+  appendChat(message);
+  if (mode === 'host') net.broadcast({t: 'chat', message});
+}
+
+chatForm.onsubmit = event => {
+  event.preventDefault();
+  const text = chatInput.value.trim();
+  if (!state || !text) return;
+  if (mode === 'guest') {
+    if (!net?.hostConn?.open) {
+      toast('Connessione assente. Messaggio non inviato.');
+      return;
+    }
+    net.send({t: 'chat', text});
+  } else {
+    publishChat(mine(), text);
+  }
+  chatInput.value = '';
+};
+
+function mountChat(container) {
+  if (chatPanel.parentElement !== container) {
+    container.append(chatPanel);
+    chatFeed.scrollTop = chatFeed.scrollHeight;
+  }
+  $('chatMode').textContent = mode === 'local' ? 'Su questo dispositivo' : 'Visibile ai giocatori della stanza';
+}
+
 function renderNow() {
   if (state.phase === 'lobby') {
     screen('lobby');
+    mountChat($('lobbyChat'));
     $('roomLabel').textContent = room;
     $('lobbyHint').textContent = state.players.length < 2
       ? 'Invita almeno un altro giocatore.'
@@ -927,6 +1100,7 @@ function renderNow() {
 
   const enteringGame = $('game').hidden;
   screen('game');
+  mountChat($('chatView'));
   $('roundLabel').textContent = 'Giro ' + state.round;
   $('turnLabel').textContent = 'Turno di ' + active(state).name;
   $('gameCopy').hidden = mode === 'local';
