@@ -629,6 +629,7 @@ for(const o of (state.tradeOffers||[]).filter(o=>o.to===p.id||o.from===p.id)){co
 for(const l of state.loans.filter(l=>l.borrower===p.id||l.lender===p.id)){const isBorrower=l.borrower===p.id;const box=el('div','offer',`${isBorrower?'Debito verso '+player(l.lender).name:'Credito verso '+player(l.borrower).name}: ${money(l.balance)} · ${l.rate}%/giro`);if(isBorrower){const amount=input('number','Rimborso €',String(Math.max(0,Math.min(p.cash,l.balance))));box.append(add(el('div','inline-fields'),amount,btn('Rimborsa',()=>act({type:'repay',loan:l.id,amount:Number(amount.value)}),'',busy||p.cash<=0)))}root.append(box)}
 renderTradeComposer(root,p); renderAuctionPanel(root,p); const actions=el('div','portfolio-actions'); actions.append(btn('Arrenditi',()=>act({type:'surrender'}),'danger',p.surrendered||!!state.gameOver)); root.append(actions); if(root.children.length===2)root.append(el('p','muted','Nessuna attività, proprietà o prestito.'));}
 
+const board = $('board');
 const cellPopup = $('cellPopup');
 let popupPosition = null;
 
@@ -737,6 +738,31 @@ function placeGhost(ghost,p){ghost.style.left=p.x+'px';ghost.style.top=p.y+'px';
 async function showMotion(event,ghost,epoch){let from=event.from;for(const step of event.steps){if(epoch!==presentationEpoch)return;const a=anchor(from),b=anchor(step.pos);if(!a||!b)break;placeGhost(ghost,a);const dx=b.x-a.x,dy=b.y-a.y,jump=step.kind==='step'?16:48,duration=step.kind==='step'?STEP_DURATION:660;
  const tile=$('board').querySelector(`.tile[data-pos="${step.pos}"]`);tile?.classList.add('hop-target');const anim=ghost.animate([{transform:'translate(-50%,-50%) scale(1)'},{transform:`translate(calc(-50% + ${dx*.5}px),calc(-50% + ${dy*.5-jump}px)) scale(1.13)`,offset:.5},{transform:`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(1)`}],{duration,easing:'linear',fill:'forwards'});try{await anim.finished}catch{}anim.cancel();if(epoch!==presentationEpoch)return;placeGhost(ghost,b);tile?.classList.remove('hop-target');from=step.pos;}
 }
+function renderNow() {
+  if (state.phase === 'lobby') {
+    screen('lobby');
+    $('roomLabel').textContent = room;
+    $('lobbyHint').textContent = state.players.length < 2
+      ? 'Invita almeno un altro giocatore.'
+      : 'L’host può iniziare la partita.';
+    $('start').hidden = mode !== 'host';
+    $('start').disabled = state.players.length < 2;
+    people($('lobbyPlayers'));
+    return;
+  }
+
+  screen('game');
+  $('roundLabel').textContent = 'Giro ' + state.round;
+  $('turnLabel').textContent = 'Turno di ' + active(state).name;
+  $('gameCopy').hidden = mode === 'local';
+  renderBoard();
+  people($('players'));
+  actions();
+  portfolio();
+  updateDeck();
+  $('log').replaceChildren(...state.log.map(message => el('div', '', message)));
+}
+
 function render(){if(!state||motionPlaying)return;if(state.phase==='lobby'){seenCard=state.lastCard?.seq||0;seenRoll=state.lastRoll?.seq||0;seenMotion=state.lastMotion?.seq||0;renderNow();return;}
  const card=state.lastCard,doCard=seenCard!==null&&card&&card.seq>seenCard;seenCard=card?.seq||0;const roll=state.lastRoll, motion=state.lastMotion;const doRoll=seenRoll!==null&&roll&&roll.seq>seenRoll,doMove=seenMotion!==null&&motion&&motion.seq>seenMotion;seenRoll=roll?.seq||0;seenMotion=motion?.seq||0;
  if(!doCard&&((!doRoll&&!doMove)||reducedMotion())){renderNow();return;}
